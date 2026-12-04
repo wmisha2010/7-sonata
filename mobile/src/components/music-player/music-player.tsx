@@ -635,6 +635,7 @@ export function MusicPlayer() {
       // v1.8.2: a successful (re)start proves the source works again —
       // reset the per-track error retry counter.
       errRetryRef.current.clear()
+      refreshCountRef.current.clear()
     }
     const onPause = () => setIsPlaying(false)
     const onWaiting = () => setIsLoading(true)
@@ -675,6 +676,18 @@ export function MusicPlayer() {
       }
       errRetryRef.current.delete(t.id)
       if (t.isStream && t.album === "MP3mn") {
+        const rc = refreshCountRef.current.get(t.id) ?? 0
+        if (rc >= 2) {
+          if (L.previewTrack) return
+          setTimeout(() => {
+            if (tracks.length > 1) {
+              shouldAutoPlayRef.current = true
+              setCurrentIndex((i) => (i + 1) % tracks.length)
+            }
+          }, 500)
+          return
+        }
+        refreshCountRef.current.set(t.id, rc + 1)
         void (async () => {
           const updated = await refreshMp3mnStream(t)
           if (!updated) {
@@ -897,6 +910,7 @@ export function MusicPlayer() {
   const pendingRevokeRef = useRef<Set<string>>(new Set())
   // v1.8.2: per-track error retry counters (see the audio onError handler).
   const errRetryRef = useRef<Map<string, number>>(new Map())
+  const refreshCountRef = useRef<Map<string, number>>(new Map())
 
   const fetchAudioBytes = useCallback(async (url: string): Promise<Uint8Array | null> => {
     try {
