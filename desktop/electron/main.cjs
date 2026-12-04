@@ -7,7 +7,7 @@
 // feature — MP3mn search, Rutube video proxy, quality selector, downloads —
 // works locally with no hosted backend.
 const { app, BrowserWindow, shell, dialog, ipcMain, Tray, Menu, nativeImage, screen } = require("electron")
-const { spawn } = require("node:child_process")
+const { Worker } = require("node:worker_threads")
 const path = require("node:path")
 const fs = require("node:fs")
 const http = require("node:http")
@@ -25,7 +25,7 @@ const BASE_PORT = 37654
 // page "visible" while minimized, so playback (and PiP) just continues.
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion")
 
-let serverProc = null
+let serverWorker = null
 let mainWindow = null
 let quitting = false
 let loadFailed = false
@@ -118,32 +118,44 @@ function startServer(port) {
     log("Run `npm run build` in the repo root, then `npm run stage` in desktop/.")
     return false
   }
-  log(`starting embedded server: ${serverJs} (port ${port})`)
-  serverProc = spawn(process.execPath, [serverJs], {
-    cwd: dir,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: "1", // run the Electron binary as plain Node
-      NODE_ENV: "production",
-      PORT: String(port),
-      HOSTNAME: "127.0.0.1", // loopback only — no Windows Firewall prompt
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  })
-  serverProc.stdout.on("data", (d) => log(`[server] ${d.toString().trim()}`))
-  serverProc.stderr.on("data", (d) => log(`[server:err] ${d.toString().trim()}`))
-  serverProc.on("exit", (code) => {
-    log(`embedded server exited (code=${code})`)
-    serverProc = null
+  log(`starting embedded server in-process: ${serverJs} (port ${port})`)
+  // Running the Next.js standalone server inside a worker thread of the
+  // already-running Electron process avoids spawning a second (huge) Electron
+  // binary as Node, which used to cost ~10 s on cold starts. The worker's
+  // console output is forwarded below.
+  const workerCode = `
+    const { workerData } = require('worker_threads');
+    process.env.NODE_ENV = 'production';
+    process.env.PORT = String(workerData.port);
+    process.env.HOSTNAME = '127.0.0.1';
+    // server.js calls process.chdir(__dirname), which is unavailable in a
+    // worker thread — neutralise it (module resolution is path-based anyway).
+    process.chdir = () => {};
+    try { require(workerData.dir + '/server.js'); }
+    catch (e) { console.error('[server:err]', e && (e.stack || e.message) || e); }
+  `
+  try {
+    serverWorker = new Worker(workerCode, {
+      eval: true,
+      workerData: { dir, port },
+    })
+  } catch (e) {
+    log(`failed to start worker: ${e?.message || e}`)
+    return false
+  }
+  serverWorker.on("message", (m) => log(`[server] ${m}`))
+  serverWorker.on("error", (e) => log(`[server:err] ${e?.stack || e?.message || e}`))
+  serverWorker.on("exit", (code) => {
+    log(`embedded server worker exited (code=${code})`)
+    serverWorker = null
   })
   return true
 }
 
 function killServer() {
-  if (serverProc) {
-    try { serverProc.kill() } catch {}
-    serverProc = null
+  if (serverWorker) {
+    try { serverWorker.terminate() } catch {}
+    serverWorker = null
   }
 }
 
