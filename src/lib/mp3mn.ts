@@ -113,6 +113,25 @@ function proxiedStreamUrl(streamUrl: string): string {
   return `/api/audio-proxy?url=${encodeURIComponent(streamUrl)}`
 }
 
+export async function refreshMp3mnStream(track: Track): Promise<Track | null> {
+  if (!track.isStream || track.album !== "MP3mn") return null
+  try {
+    const results = await searchMp3mn(`${track.artist} ${track.title}`.trim())
+    if (!results.length) return null
+    const match =
+      results.find(
+        (r) =>
+          r.title.trim().toLowerCase() === track.title.trim().toLowerCase() &&
+          r.artist.trim().toLowerCase() === track.artist.trim().toLowerCase(),
+      ) || results[0]
+    const updated = mp3mnToTrack(match)
+    if (!updated.url || updated.url === track.url) return null
+    return updated
+  } catch {
+    return null
+  }
+}
+
 // Convert an mp3mn search result into the app's Track shape.
 export function mp3mnToTrack(a: Mp3mnTrack): Track {
   return {

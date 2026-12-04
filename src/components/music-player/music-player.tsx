@@ -42,7 +42,7 @@ import { type Track } from "@/lib/tracks"
 import { extractAudioMeta } from "@/lib/metadata"
 import { enrichFromITunes, getDurationFromAudio } from "@/lib/metadata-enrichment"
 import { extractCoverColors } from "@/lib/color-extract"
-import { searchMp3mn, mp3mnToTrack } from "@/lib/mp3mn"
+import { searchMp3mn, mp3mnToTrack, refreshMp3mnStream } from "@/lib/mp3mn"
 import { searchRutube, rutubeToTrack, isRutubeUrl, rutubeId } from "@/lib/rutube"
 import type Hls from "hls.js"
 import {
@@ -953,6 +953,40 @@ export function MusicPlayer() {
         return
       }
       errRetryRef.current.delete(t.id)
+      // mp3mn CDN stream URLs can go stale. Re-resolve by artist+title so the
+      // user doesn't have to delete and re-add the track manually.
+      if (t.isStream && t.album === "MP3mn") {
+        void (async () => {
+          const updated = await refreshMp3mnStream(t)
+          if (!updated) {
+            if (L.previewTrack) return
+            setTimeout(() => {
+              if (tracks.length > 1) {
+                shouldAutoPlayRef.current = true
+                setCurrentIndex((i) => (i + 1) % tracks.length)
+              }
+            }, 500)
+            return
+          }
+          setTracks((prev) => {
+            const next = prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x))
+            persistLibrary(next)
+            return next
+          })
+          if (L.previewTrack?.id === t.id) setPreviewTrack((prev) => (prev ? { ...prev, url: updated.url } : prev))
+          setSearchResults((prev) => prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x)))
+          const a = audioRef.current
+          if (a) {
+            try {
+              a.src = originalStreamUrl(updated.url)
+              setIsLoading(true)
+              const p = a.play()
+              if (p) p.then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
+            } catch { /* ignore */ }
+          }
+        })()
+        return
+      }
       if (L.previewTrack) return // search preview — stop where it died
       setTimeout(() => {
         if (tracks.length > 1) {
