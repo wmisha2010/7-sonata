@@ -700,6 +700,15 @@ export function MusicPlayer() {
             }, 500)
             return
           }
+          setAudioCache((prev) => {
+            const old = prev.get(t.id)
+            if (old) { try { URL.revokeObjectURL(old) } catch { /* gone */ } }
+            const m = new Map(prev)
+            m.delete(t.id)
+            return m
+          })
+          audioPrefetchInflightRef.current.delete(t.id)
+          shouldAutoPlayRef.current = true
           setTracks((prev) => {
             const next = prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x))
             persistLibrary(next)
@@ -707,15 +716,7 @@ export function MusicPlayer() {
           })
           if (L.previewTrack?.id === t.id) setPreviewTrack((prev) => (prev ? { ...prev, url: updated.url } : prev))
           setSearchResults((prev) => prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x)))
-          const a = audioRef.current
-          if (a) {
-            try {
-              a.src = updated.url
-              setIsLoading(true)
-              const p = a.play()
-              if (p) p.then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
-            } catch { /* ignore */ }
-          }
+          setIsLoading(true)
         })()
         return
       }

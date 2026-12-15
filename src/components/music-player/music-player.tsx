@@ -982,6 +982,19 @@ export function MusicPlayer() {
             }, 500)
             return
           }
+          // Drop any stale prefetched blob for this track — otherwise the
+          // track-change effect below would replay the old (broken) bytes
+          // instead of the refreshed URL.
+          setAudioCache((prev) => {
+            const old = prev.get(t.id)
+            if (old) { try { URL.revokeObjectURL(old) } catch { /* gone */ } }
+            const m = new Map(prev)
+            m.delete(t.id)
+            return m
+          })
+          audioPrefetchInflightRef.current.delete(t.id)
+          // Let the track-change effect load and play the refreshed URL.
+          shouldAutoPlayRef.current = true
           setTracks((prev) => {
             const next = prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x))
             persistLibrary(next)
@@ -989,15 +1002,7 @@ export function MusicPlayer() {
           })
           if (L.previewTrack?.id === t.id) setPreviewTrack((prev) => (prev ? { ...prev, url: updated.url } : prev))
           setSearchResults((prev) => prev.map((x) => (x.id === t.id ? { ...x, url: updated.url } : x)))
-          const a = audioRef.current
-          if (a) {
-            try {
-              a.src = updated.url
-              setIsLoading(true)
-              const p = a.play()
-              if (p) p.then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
-            } catch { /* ignore */ }
-          }
+          setIsLoading(true)
         })()
         return
       }
