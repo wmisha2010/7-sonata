@@ -117,15 +117,18 @@ export async function refreshMp3mnStream(track: Track): Promise<Track | null> {
   try {
     const results = await searchMp3mn(`${track.artist} ${track.title}`.trim())
     if (!results.length) return null
-    const match =
-      results.find(
-        (r) =>
-          r.title.trim().toLowerCase() === track.title.trim().toLowerCase() &&
-          r.artist.trim().toLowerCase() === track.artist.trim().toLowerCase(),
-      ) || results[0]
-    const updated = mp3mnToTrack(match)
-    if (!updated.url || updated.url === track.url) return null
-    return updated
+    const candidates = results
+      .map(mp3mnToTrack)
+      .filter((u) => u.url && u.url !== track.url)
+    const exact = candidates.find(
+      (u) =>
+        u.title.trim().toLowerCase() === track.title.trim().toLowerCase() &&
+        u.artist.trim().toLowerCase() === track.artist.trim().toLowerCase(),
+    )
+    const match = exact || candidates[0]
+    if (!match) return null
+    if (!match.url || match.url === track.url) return null
+    return match
   } catch {
     return null
   }

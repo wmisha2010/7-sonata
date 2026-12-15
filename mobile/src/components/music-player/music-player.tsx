@@ -664,7 +664,7 @@ export function MusicPlayer() {
           if (!a) return
           try {
             if (tries === 2 && a.src !== t.url) {
-              a.src = t.isStream ? originalStreamUrl(t.url) : t.url
+              a.src = t.url
             }
             setIsLoading(true)
             a.load()
@@ -710,7 +710,7 @@ export function MusicPlayer() {
           const a = audioRef.current
           if (a) {
             try {
-              a.src = originalStreamUrl(updated.url)
+              a.src = updated.url
               setIsLoading(true)
               const p = a.play()
               if (p) p.then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
@@ -938,7 +938,7 @@ export function MusicPlayer() {
       try {
         const bytes = await fetchAudioBytes(originalStreamUrl(next.url))
         if (bytes && bytes.byteLength > 0) {
-          const blobUrl = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "audio/mpeg" }))
+          const blobUrl = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "" }))
           setAudioCache((prev) => {
             const m = new Map(prev)
             // LRU: keep at most 3 full tracks (~30 MB), revoke the evicted.
