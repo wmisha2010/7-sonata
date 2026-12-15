@@ -632,14 +632,14 @@ export function MusicPlayer() {
     const onTimeUpdate = () => setProgress(audio.currentTime)
     const onPlay = () => {
       setIsPlaying(true)
-      // v1.8.2: a successful (re)start proves the source works again —
-      // reset the per-track error retry counter.
-      errRetryRef.current.clear()
-      refreshCountRef.current.clear()
     }
     const onPause = () => setIsPlaying(false)
     const onWaiting = () => setIsLoading(true)
-    const onCanPlay = () => setIsLoading(false)
+    const onCanPlay = () => {
+      setIsLoading(false)
+      errRetryRef.current.clear()
+      refreshCountRef.current.clear()
+    }
     // v1.8.2: DO NOT jump to the next track on the first load error.
     // Remote stream URLs (mp3mn CDN) routinely drop mid-play on mobile
     // data; the old handler skipped to the next PLAYLIST track and cleared
