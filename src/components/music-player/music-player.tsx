@@ -3740,7 +3740,7 @@ export function MusicPlayer() {
           // like the expanded player (cover-tinted card, glow, spectrum).
           accentFrom={currentTrack ? currentTrack.cover.from : theme === "dark" ? "#34d399" : "#a78bfa"}
           accentTo={currentTrack ? currentTrack.cover.to : theme === "dark" ? "#22d3ee" : "#e879f9"}
-          tracks={tracks}
+          tracks={sortedTracks}
           currentTrackId={currentTrack?.id ?? null}
           playlistOpen={compactPlaylist}
           frameless={framelessShell}
